@@ -1,5 +1,4 @@
 import type { ENTER } from "../constants/ENTER.js";
-
 import type { CleanupCallback } from "./CleanupCallback";
 import type { Event } from "./Event";
 import type { RuntimeEventInternal } from "./RuntimeEvent";

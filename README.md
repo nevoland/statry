@@ -13,6 +13,10 @@ Statry lets you describe a finite state machine as a plain object (states, event
 - **Context.** An optional context object is threaded through every handler for data that outlives a single transition.
 - **Tiny surface**: one class (`StateMachine`), one symbol (`ENTER`), and a handful of types.
 
+### Demo
+
+The demo is published on GitHub Pages at [nevoland.github.io/statry](https://nevoland.github.io/statry/).
+
 ### Usage
 
 Everything is exported from the main entry-point:
@@ -201,8 +205,8 @@ When the guard fails, no `statetransition` fires. Observers still see a `selftra
 States and events carry a `type` discriminator, but they can also carry data. Any value that changes as the machine runs belongs on the state itself: each transition returns a fresh state object, and no handler ever mutates what it has been given. The third type parameter is a shared context object, reserved for immutable configuration and dependencies that don't change over the machine's lifetime. This stopwatch keeps the accumulated `elapsed` milliseconds on every state, tracks the current run's `startedAt` on `running`, and reads its tick interval from the context:
 
 ```ts
-import { ENTER, StateMachine } from "statry";
 import { interval } from "futurise";
+import { ENTER, StateMachine } from "statry";
 
 type StopwatchState =
   | { type: "idle"; elapsed: number }
@@ -214,7 +218,10 @@ type StopwatchState =
     };
 
 type StopwatchEvent =
-  { type: "start" } | { type: "pause" } | { type: "reset" } | { type: "tick" };
+  | { type: "start" }
+  | { type: "pause" }
+  | { type: "reset" }
+  | { type: "tick" };
 
 type StopwatchContext = { tickInterval: number };
 
@@ -278,7 +285,10 @@ type StopwatchContext = {
 };
 
 type StopwatchEvent =
-  { type: "start" } | { type: "pause" } | { type: "reset" } | { type: "tick" };
+  | { type: "start" }
+  | { type: "pause" }
+  | { type: "reset" }
+  | { type: "tick" };
 
 const stopwatchMachine = createMachine({
   id: "stopwatch",
@@ -344,8 +354,8 @@ Because `StateMachine` extends `TypedEventEmitter`, one machine's `statetransiti
 Here a heartbeat machine starts pinging when a connection machine reaches `connected`, and stops when it goes back to `disconnected`:
 
 ```ts
-import { ENTER, StateMachine, type Definition } from "statry";
 import { interval } from "futurise";
+import { ENTER, StateMachine, type Definition } from "statry";
 
 const connectionMachine = new StateMachine<
   { type: "disconnected" } | { type: "connected" },
@@ -451,27 +461,15 @@ npm install statry
 
 Documentation is generated [here](doc/README.md).
 
-### Use the application to test the library
+### Repository variables
 
-- `npm run dev`
-- `npm run dev:test` (or use dedicated Vitest plugin of your IDE)
+The workflows read these variables:
 
-Import exported library items from the `"#lib"` alias:
+- `BOT_CLIENT_ID`: Client identifier of the `nevoland` GitHub App, stored with its `BOT_PRIVATE_KEY` secret by `setup-github --bots` (see [Bots](https://github.com/nevoland/setup-github#bots)). Without it, Dependabot updates don't merge on their own, "Update Node" doesn't run, and releases use the workflow's token.
+- `PACKAGE_REGISTRY`: Address of the registry that releases publish the package to: `https://registry.npmjs.org`. Without it, [releases](CONTRIBUTING.md#automatic-release) are off. Releases also need the `NPM_TOKEN` secret, unless "Publish release" is a trusted publisher of the package (see [Repository setup](CONTRIBUTING.md#repository-setup)).
 
-```ts
-import { StateMachine } from "#lib";
-```
+`.github/repository-settings.json` sets `PACKAGE_REGISTRY` in its [`variables`](https://github.com/nevoland/setup-github#repository-settings): `npm run setup:github` deletes the repository variables that the file doesn't list, apart from the credentials of bots.
 
-### Build and publish the library
+### Contributing
 
-- `npm run build:lib`
-- Set the `private` property to `false` in [package.json](./package.json)
-- `npm run release:init`
-
-#### Release subsequent versions using either
-
-- `npm run release:alpha`
-- `npm run release:beta`
-- `npm run release:patch`
-- `npm run release:minor`
-- `npm run release:major`
+[CONTRIBUTING.md](CONTRIBUTING.md) describes how to set up, test and release this project, and the conventions its code follows.
