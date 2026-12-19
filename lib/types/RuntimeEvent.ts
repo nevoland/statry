@@ -1,5 +1,4 @@
 import type { StateMachine } from "../classes/StateMachine.js";
-
 import type { Event } from "./Event";
 import type { State } from "./State";
 

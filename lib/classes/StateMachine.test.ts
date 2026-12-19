@@ -2,14 +2,22 @@ import { expect, test, vi } from "vitest";
 
 import { ENTER } from "../constants/ENTER.js";
 import type { Definition } from "../types";
-
 import { StateMachine } from "./StateMachine.js";
 
+/**
+ * Signature of the mocks, whose calls the tests read without types.
+ */
+type AnyCallback = (...args: any[]) => any;
+
 type LightState =
-  { type: "red" } | { type: "yellow" } | { type: "green"; blink?: boolean };
+  | { type: "red" }
+  | { type: "yellow" }
+  | { type: "green"; blink?: boolean };
 
 type LightEvent =
-  { type: "next" } | { type: "reset" } | { type: "set"; value: number };
+  | { type: "next" }
+  | { type: "reset" }
+  | { type: "set"; value: number };
 
 type LightContext = { count: number };
 
@@ -67,7 +75,7 @@ test("send transitions to a new state when the handler returns one", () => {
 });
 
 test("send passes the event, state, and context to the handler", () => {
-  const handler = vi.fn(() => ({ type: "green" as const }));
+  const handler = vi.fn<AnyCallback>(() => ({ type: "green" as const }));
   const definition = {
     green: {},
     red: { next: handler },
@@ -108,7 +116,7 @@ test("send does not dispatch `ignoredevent` when no listener is attached", () =>
       count: 0,
     },
   );
-  const listener = vi.fn();
+  const listener = vi.fn<AnyCallback>();
   machine.addEventListener("statetransition", listener);
   machine.addEventListener("selftransition", listener);
 
@@ -125,7 +133,7 @@ test("send dispatches `ignoredevent` when a listener is attached and no handler 
       count: 0,
     },
   );
-  const listener = vi.fn();
+  const listener = vi.fn<AnyCallback>();
   machine.addEventListener("ignoredevent", listener);
 
   const before = Date.now();
@@ -152,7 +160,7 @@ test("send treats a `void` return value as staying in the current state and does
   } satisfies Definition<{ type: "idle" }, { type: "poke" }, unknown>;
   const initialState = { type: "idle" } as const;
   const machine = new StateMachine(definition, initialState);
-  const transitionListener = vi.fn();
+  const transitionListener = vi.fn<AnyCallback>();
   machine.addEventListener("statetransition", transitionListener);
 
   machine.send({ type: "poke" });
@@ -169,7 +177,7 @@ test("send dispatches `selftransition` with the same previous and next state whe
   } satisfies Definition<{ type: "idle" }, { type: "poke" }, unknown>;
   const initialState = { type: "idle" } as const;
   const machine = new StateMachine(definition, initialState);
-  const listener = vi.fn();
+  const listener = vi.fn<AnyCallback>();
   machine.addEventListener("selftransition", listener);
 
   machine.send({ type: "poke" });
@@ -210,7 +218,7 @@ test("send dispatches `selftransition` when a listener is attached and the state
   };
   const previousState = { blink: false, type: "green" } as const;
   const machine = new StateMachine(definition, previousState);
-  const listener = vi.fn();
+  const listener = vi.fn<AnyCallback>();
   machine.addEventListener("selftransition", listener);
 
   const before = Date.now();
@@ -240,7 +248,7 @@ test("send does not dispatch `selftransition` when no listener is attached", () 
     },
   };
   const machine = new StateMachine(definition, { blink: false, type: "green" });
-  const listener = vi.fn();
+  const listener = vi.fn<AnyCallback>();
   machine.addEventListener("statetransition", listener);
   machine.addEventListener("ignoredevent", listener);
 
@@ -257,7 +265,7 @@ test("send dispatches `statetransition` when the state type changes and a listen
       count: 0,
     },
   );
-  const listener = vi.fn();
+  const listener = vi.fn<AnyCallback>();
   machine.addEventListener("statetransition", listener);
 
   const before = Date.now();
@@ -278,7 +286,7 @@ test("send dispatches `statetransition` when the state type changes and a listen
 });
 
 test("send invokes the ENTER handler of the target state on a state transition", () => {
-  const enterGreen = vi.fn();
+  const enterGreen = vi.fn<AnyCallback>();
   const definition = {
     green: { [ENTER]: enterGreen },
     red: { next: () => ({ type: "green" as const }) },
@@ -305,8 +313,8 @@ test("send invokes the ENTER handler of the target state on a state transition",
 });
 
 test("send stores the cleanup callback returned by ENTER and invokes it on the next state transition", () => {
-  const cleanup = vi.fn();
-  const enterGreen = vi.fn(() => cleanup);
+  const cleanup = vi.fn<AnyCallback>();
+  const enterGreen = vi.fn<AnyCallback>(() => cleanup);
   const definition = {
     green: {
       [ENTER]: enterGreen,
@@ -341,7 +349,7 @@ test("send stores the cleanup callback returned by ENTER and invokes it on the n
 });
 
 test("send does not invoke cleanup on a self-transition", () => {
-  const cleanup = vi.fn();
+  const cleanup = vi.fn<AnyCallback>();
   const definition: Definition<
     { type: "red" } | { type: "green"; blink: boolean },
     { type: "next" } | { type: "toggle" },
@@ -366,8 +374,8 @@ test("send does not invoke cleanup on a self-transition", () => {
 });
 
 test("send chains cleanup callbacks across multiple state transitions", () => {
-  const cleanupGreen = vi.fn();
-  const cleanupYellow = vi.fn();
+  const cleanupGreen = vi.fn<AnyCallback>();
+  const cleanupYellow = vi.fn<AnyCallback>();
   const definition = {
     green: {
       [ENTER]: () => cleanupGreen,
@@ -400,7 +408,7 @@ test("send chains cleanup callbacks across multiple state transitions", () => {
 });
 
 test("send clears the stored cleanup when ENTER does not return one", () => {
-  const cleanupGreen = vi.fn();
+  const cleanupGreen = vi.fn<AnyCallback>();
   const definition = {
     green: {
       [ENTER]: () => cleanupGreen,
@@ -519,7 +527,7 @@ test("send is a no-op when the current state has no transition table entry", () 
     orphan: {},
   };
   const machine = new StateMachine(definition, { type: "orphan" });
-  const listener = vi.fn();
+  const listener = vi.fn<AnyCallback>();
   machine.addEventListener("statetransition", listener);
   machine.addEventListener("selftransition", listener);
 
@@ -530,7 +538,7 @@ test("send is a no-op when the current state has no transition table entry", () 
 });
 
 test("send dispatches the previous cleanup with the new state and target on transition", () => {
-  const cleanup = vi.fn();
+  const cleanup = vi.fn<AnyCallback>();
   const definition = {
     green: {
       [ENTER]: () => cleanup,
@@ -564,7 +572,7 @@ test("hasListeners governs `statetransition` dispatch even when ENTER and cleanu
       count: 0,
     },
   );
-  const listener = vi.fn();
+  const listener = vi.fn<AnyCallback>();
   machine.addEventListener("statetransition", listener);
 
   machine.send({ type: "next" });
@@ -581,7 +589,7 @@ test("dispose does nothing observable when there is no listener and no stored cl
     { type: "red" },
     { count: 0 },
   );
-  const listener = vi.fn();
+  const listener = vi.fn<AnyCallback>();
   machine.addEventListener("statetransition", listener);
   machine.addEventListener("selftransition", listener);
   machine.addEventListener("ignoredevent", listener);
@@ -600,7 +608,7 @@ test("dispose dispatches `dispose` when a listener is attached", () => {
     { type: "red" },
     { count: 0 },
   );
-  const listener = vi.fn();
+  const listener = vi.fn<AnyCallback>();
   machine.addEventListener("dispose", listener);
 
   const before = Date.now();
@@ -619,7 +627,7 @@ test("dispose dispatches `dispose` when a listener is attached", () => {
 });
 
 test("dispose invokes the stored cleanup callback with the dispose event, current state, and context", () => {
-  const cleanup = vi.fn();
+  const cleanup = vi.fn<AnyCallback>();
   const definition = {
     green: {
       [ENTER]: () => cleanup,
@@ -652,7 +660,7 @@ test("dispose invokes the stored cleanup callback with the dispose event, curren
 });
 
 test("dispose invokes the cleanup even when no listener is attached", () => {
-  const cleanup = vi.fn();
+  const cleanup = vi.fn<AnyCallback>();
   const definition = {
     green: {
       [ENTER]: () => cleanup,
@@ -675,7 +683,7 @@ test("dispose invokes the cleanup even when no listener is attached", () => {
 
 test("dispose dispatches the event before invoking the cleanup callback", () => {
   const order: string[] = [];
-  const cleanup = vi.fn(() => {
+  const cleanup = vi.fn<AnyCallback>(() => {
     order.push("cleanup");
   });
   const definition = {
@@ -691,7 +699,7 @@ test("dispose dispatches the event before invoking the cleanup callback", () => 
     unknown
   >;
   const machine = new StateMachine(definition, { type: "red" });
-  const listener = vi.fn(() => {
+  const listener = vi.fn<AnyCallback>(() => {
     order.push("listener");
   });
   machine.addEventListener("dispose", listener);
@@ -703,7 +711,7 @@ test("dispose dispatches the event before invoking the cleanup callback", () => 
 });
 
 test("dispose does not invoke a cleanup that was cleared by a subsequent ENTER returning nothing", () => {
-  const cleanupGreen = vi.fn();
+  const cleanupGreen = vi.fn<AnyCallback>();
   const definition = {
     green: {
       [ENTER]: () => cleanupGreen,
@@ -734,7 +742,7 @@ test("dispose does not invoke a cleanup that was cleared by a subsequent ENTER r
 });
 
 test("dispose does not invoke the initial state's ENTER cleanup since ENTER never ran", () => {
-  const cleanup = vi.fn();
+  const cleanup = vi.fn<AnyCallback>();
   const definition = {
     green: {
       [ENTER]: () => cleanup,
@@ -763,7 +771,7 @@ test("disposed getter is false on a fresh machine and true after dispose (dispat
 });
 
 test("dispose is idempotent: a second call does not re-dispatch or re-run cleanup", () => {
-  const cleanup = vi.fn();
+  const cleanup = vi.fn<AnyCallback>();
   const definition = {
     green: {
       [ENTER]: () => cleanup,
@@ -777,7 +785,7 @@ test("dispose is idempotent: a second call does not re-dispatch or re-run cleanu
     unknown
   >;
   const machine = new StateMachine(definition, { type: "red" });
-  const listener = vi.fn();
+  const listener = vi.fn<AnyCallback>();
   machine.addEventListener("dispose", listener);
 
   machine.send({ type: "next" });
@@ -796,7 +804,7 @@ test("dispose is idempotent even on the fast path with no listener and no cleanu
     { type: "red" },
     { count: 0 },
   );
-  const listener = vi.fn();
+  const listener = vi.fn<AnyCallback>();
   machine.addEventListener("dispose", listener);
   machine.removeEventListener("dispose", listener);
 
@@ -808,7 +816,7 @@ test("dispose is idempotent even on the fast path with no listener and no cleanu
 });
 
 test("send is a silent no-op after dispose and does not update the state, dispatch events, or run handlers", () => {
-  const handler = vi.fn(() => ({ type: "green" as const }));
+  const handler = vi.fn<AnyCallback>(() => ({ type: "green" as const }));
   const definition = {
     green: {
       next: () => ({ type: "red" as const }),
@@ -822,9 +830,9 @@ test("send is a silent no-op after dispose and does not update the state, dispat
     unknown
   >;
   const machine = new StateMachine(definition, { type: "red" });
-  const stateListener = vi.fn();
-  const selfListener = vi.fn();
-  const ignoredListener = vi.fn();
+  const stateListener = vi.fn<AnyCallback>();
+  const selfListener = vi.fn<AnyCallback>();
+  const ignoredListener = vi.fn<AnyCallback>();
   machine.addEventListener("statetransition", stateListener);
   machine.addEventListener("selftransition", selfListener);
   machine.addEventListener("ignoredevent", ignoredListener);
@@ -832,7 +840,7 @@ test("send is a silent no-op after dispose and does not update the state, dispat
   machine.dispose();
 
   machine.send({ type: "next" });
-  machine.send({ type: "unknown" } as { type: "next" });
+  machine.send({ type: "unknown" } as unknown as { type: "next" });
 
   expect(handler).not.toHaveBeenCalled();
   expect(stateListener).not.toHaveBeenCalled();

@@ -1,11 +1,12 @@
 {
   "compilerOptions": {
     "noEmit": false,
+    "types": [],
+    "rootDir": "./lib",
     "outDir": "./dist",
     "sourceMap": true,
     "declaration": true,
-    "allowImportingTsExtensions": false,
-    "rootDir": "./lib"
+    "allowImportingTsExtensions": false
   },
   "include": ["lib"],
   "exclude": ["**/*.test.ts", "**/*.test.tsx"],
