@@ -583,6 +583,160 @@ test("hasListeners governs `statetransition` dispatch even when ENTER and cleanu
   expect(machine.state).toEqual({ type: "yellow" });
 });
 
+test("send handles an event sent from an ENTER hook once the transition is done", () => {
+  const definition: Definition<
+    { type: "idle" } | { type: "loading" } | { type: "ready" },
+    { type: "start" } | { type: "loaded" }
+  > = {
+    idle: { start: () => ({ type: "loading" }) },
+    loading: {
+      [ENTER]: (event) => {
+        event.target.send({ type: "loaded" });
+      },
+      loaded: () => ({ type: "ready" }),
+    },
+    ready: {},
+  };
+  const machine = new StateMachine(definition, { type: "idle" });
+  const transitionList: string[] = [];
+  machine.addEventListener("statetransition", (event) => {
+    transitionList.push(`${event.previousState.type} → ${event.state.type}`);
+  });
+
+  machine.send({ type: "start" });
+
+  expect(transitionList).toEqual(["idle → loading", "loading → ready"]);
+  expect(machine.state).toEqual({ type: "ready" });
+});
+
+test("send handles events sent from a `statetransition` listener in the new state, in the order they were sent", () => {
+  const machine = new StateMachine(
+    createDefinition(),
+    { type: "red" },
+    { count: 0 },
+  );
+  const transitionList: string[] = [];
+  machine.addEventListener("statetransition", (event) => {
+    transitionList.push(`${event.previousState.type} → ${event.state.type}`);
+    if (event.state.type === "green") {
+      machine.send({ type: "next" });
+      machine.send({ type: "reset" });
+    }
+  });
+
+  machine.send({ type: "next" });
+
+  expect(transitionList).toEqual([
+    "red → green",
+    "green → yellow",
+    "yellow → red",
+  ]);
+  expect(machine.state).toEqual({ type: "red" });
+});
+
+test("send handles an event sent from a transition handler once the transition it returns is done", () => {
+  const definition: Definition<
+    { type: "red" } | { type: "green" } | { type: "yellow" },
+    { type: "next" } | { type: "skip" }
+  > = {
+    green: { next: () => ({ type: "yellow" }) },
+    red: {
+      skip: () => {
+        machine.send({ type: "next" });
+        return { type: "green" };
+      },
+    },
+    yellow: {},
+  };
+  const machine = new StateMachine(definition, { type: "red" });
+
+  machine.send({ type: "skip" });
+
+  expect(machine.state).toEqual({ type: "yellow" });
+});
+
+test("state getter returns the new state in the cleanup callback, ENTER hook, and `statetransition` listeners of a transition", () => {
+  const stateList: string[] = [];
+  const definition: Definition<
+    { type: "red" } | { type: "green" },
+    { type: "next" }
+  > = {
+    green: {
+      [ENTER]: (event) => {
+        stateList.push(`ENTER: ${event.target.state.type}`);
+        return (cleanupEvent) => {
+          stateList.push(`cleanup: ${cleanupEvent.target.state.type}`);
+        };
+      },
+      next: () => ({ type: "red" }),
+    },
+    red: { next: () => ({ type: "green" }) },
+  };
+  const machine = new StateMachine(definition, { type: "red" });
+  machine.addEventListener("statetransition", (event) => {
+    stateList.push(`listener: ${event.target.state.type}`);
+  });
+
+  machine.send({ type: "next" });
+  machine.send({ type: "next" });
+
+  expect(stateList).toEqual([
+    "ENTER: green",
+    "listener: green",
+    "cleanup: red",
+    "listener: red",
+  ]);
+});
+
+test("send drops the queued events and still handles later events when handling an event throws", () => {
+  const error = new Error("Transition failed");
+  const definition: Definition<
+    { type: "red" } | { type: "green" },
+    { type: "next" } | { type: "fail" }
+  > = {
+    green: {},
+    red: {
+      fail: () => {
+        machine.send({ type: "next" });
+        throw error;
+      },
+      next: () => ({ type: "green" }),
+    },
+  };
+  const machine = new StateMachine(definition, { type: "red" });
+
+  expect(() => machine.send({ type: "fail" })).toThrow(error);
+  expect(machine.state).toEqual({ type: "red" });
+
+  machine.send({ type: "next" });
+
+  expect(machine.state).toEqual({ type: "green" });
+});
+
+test("send drops the queued events once the state machine is disposed", () => {
+  const definition: Definition<
+    { type: "red" } | { type: "green" },
+    { type: "next" }
+  > = {
+    green: {
+      [ENTER]: (event) => {
+        event.target.send({ type: "next" });
+      },
+      next: () => ({ type: "red" }),
+    },
+    red: { next: () => ({ type: "green" }) },
+  };
+  const machine = new StateMachine(definition, { type: "red" });
+  machine.addEventListener("statetransition", () => {
+    machine.dispose();
+  });
+
+  machine.send({ type: "next" });
+
+  expect(machine.disposed).toBe(true);
+  expect(machine.state).toEqual({ type: "green" });
+});
+
 test("dispose does nothing observable when there is no listener and no stored cleanup, but still marks the machine disposed", () => {
   const machine = new StateMachine(
     createDefinition(),
