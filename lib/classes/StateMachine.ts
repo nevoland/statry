@@ -44,6 +44,18 @@ export class StateMachine<
   #disposed: boolean;
 
   /**
+   * Whether the state machine is handling an event. Meanwhile, `send()` queues the events it
+   * receives in `#pendingEventList`.
+   */
+  #handling: boolean;
+
+  /**
+   * Events sent while the state machine handles another event, handled in the order they were
+   * sent once it is done.
+   */
+  #pendingEventList: E[];
+
+  /**
    * Creates a new instance of the `StateMachine` class.
    *
    * @param definition - The definition of the state machine, which includes the states, events, and transitions that define the behavior of the state machine.
@@ -59,6 +71,8 @@ export class StateMachine<
     this.#definition = definition;
     this.#state = initialState;
     this.#disposed = false;
+    this.#handling = false;
+    this.#pendingEventList = [];
     this.context = context;
     this.send = (event: E) => this.#send(event);
     this.dispose = () => this.#dispose();
@@ -68,6 +82,12 @@ export class StateMachine<
    * Sends an event to the state machine, triggering any matching transition defined for the
    * current state. Bound to the instance so it can be passed as a callback.
    *
+   * An event sent while the state machine handles another one, such as from a transition handler,
+   * an `ENTER` hook, a cleanup callback, or a runtime event listener, is queued and handled once
+   * that one is done, in the order it was sent. The outer `send()` call returns once every queued
+   * event is handled. If handling an event throws, the queued events are dropped and the outer
+   * `send()` call throws the error.
+   *
    * @param event - The event to dispatch.
    */
   send: (event: E) => void;
@@ -76,7 +96,33 @@ export class StateMachine<
     if (this.#disposed) {
       return;
     }
+    const pendingEventList = this.#pendingEventList;
+    if (this.#handling) {
+      pendingEventList.push(event);
+      return;
+    }
+    this.#handling = true;
+    try {
+      this.#handle(event);
+      // Iterating over an array also visits the items added to it meanwhile
+      for (const pendingEvent of pendingEventList) {
+        if (this.#disposed) {
+          break;
+        }
+        this.#handle(pendingEvent);
+      }
+    } finally {
+      this.#handling = false;
+      pendingEventList.length = 0;
+    }
+  }
 
+  /**
+   * Handles an event in the current state: calls the matching transition handler, updates the
+   * state, then runs the cleanup, `ENTER` hook, and listeners that apply. Dispatches
+   * `ignoredevent` instead when no handler matches.
+   */
+  #handle(event: E) {
     const definition = this.#definition;
     const transitions =
       definition[this.#state.type as keyof typeof definition & string];
@@ -104,6 +150,8 @@ export class StateMachine<
       state;
 
     if (nextState.type !== state.type) {
+      // Set first, so that the cleanup, `ENTER` hook, and listeners see the new state
+      this.#state = nextState;
       const cleanup = this.#cleanup;
       const enter =
         definition[nextState.type as keyof typeof definition & string]?.[ENTER];
@@ -133,7 +181,6 @@ export class StateMachine<
       } else {
         this.#cleanup = undefined;
       }
-      this.#state = nextState;
       return;
     }
 
