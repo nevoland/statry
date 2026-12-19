@@ -171,7 +171,8 @@ export class StateMachine<
   /**
    * Whether the state machine has been disposed. Once `true`, `send()` becomes a silent no-op and
    * subsequent calls to `dispose()` are ignored. No further runtime events are emitted after the
-   * final `dispose` event.
+   * final `dispose` event. It is already `true` while the `dispose` event is dispatched and the
+   * cleanup callback runs.
    */
   get disposed() {
     return this.#disposed;
@@ -186,11 +187,13 @@ export class StateMachine<
   }
 
   /**
-   * Disposes the state machine: emits a final `dispose` runtime event, invokes the pending cleanup callback (if any) returned by the most recent `ENTER` hook, and marks the machine as disposed. Bound to the instance so it can be passed as a callback.
+   * Disposes the state machine: marks it as disposed, emits a final `dispose` runtime event, and invokes the pending cleanup callback (if any) returned by the most recent `ENTER` hook. Bound to the instance so it can be passed as a callback.
    *
-   * After this call, `send()` becomes a silent no-op and no further runtime events are emitted.
-   * Idempotent: calling `dispose()` on an already-disposed machine returns immediately without
-   * re-dispatching the event or re-running the cleanup.
+   * The machine is marked as disposed first, so `send()` is already a silent no-op in `dispose`
+   * listeners and in the cleanup callback, and no further runtime events are emitted.
+   * Idempotent: calling `dispose()` on an already-disposed machine, including from a `dispose`
+   * listener or the cleanup callback, returns immediately without re-dispatching the event or
+   * re-running the cleanup.
    */
   dispose: () => void;
 
@@ -199,8 +202,9 @@ export class StateMachine<
       return;
     }
 
+    this.#disposed = true;
+
     if (!this.hasListeners("dispose") && this.#cleanup == null) {
-      this.#disposed = true;
       return;
     }
 
@@ -215,8 +219,6 @@ export class StateMachine<
 
     this.#cleanup?.(disposeEvent, this.#state, this.context);
     this.#cleanup = undefined;
-
-    this.#disposed = true;
   }
 }
 

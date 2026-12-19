@@ -848,3 +848,103 @@ test("send is a silent no-op after dispose and does not update the state, dispat
   expect(ignoredListener).not.toHaveBeenCalled();
   expect(machine.state).toEqual({ type: "red" });
 });
+
+test("dispose ignores events sent from a `dispose` listener", () => {
+  const enterGreen = vi.fn<AnyCallback>();
+  const definition = {
+    green: { [ENTER]: enterGreen },
+    red: { next: () => ({ type: "green" as const }) },
+  } satisfies Definition<
+    { type: "red" } | { type: "green" },
+    { type: "next" },
+    unknown
+  >;
+  const machine = new StateMachine(definition, { type: "red" });
+  const transitionListener = vi.fn<AnyCallback>();
+  machine.addEventListener("statetransition", transitionListener);
+  machine.addEventListener("dispose", () => {
+    machine.send({ type: "next" });
+  });
+
+  machine.dispose();
+
+  expect(machine.state).toEqual({ type: "red" });
+  expect(enterGreen).not.toHaveBeenCalled();
+  expect(transitionListener).not.toHaveBeenCalled();
+});
+
+test("dispose ignores events sent from the cleanup callback", () => {
+  const cleanup = vi.fn<AnyCallback>((event) => {
+    event.target.send({ type: "next" });
+  });
+  const definition = {
+    green: {
+      [ENTER]: () => cleanup,
+      next: () => ({ type: "red" as const }),
+    },
+    red: { next: () => ({ type: "green" as const }) },
+  } satisfies Definition<
+    { type: "red" } | { type: "green" },
+    { type: "next" },
+    unknown
+  >;
+  const machine = new StateMachine(definition, { type: "red" });
+  machine.send({ type: "next" });
+  const transitionListener = vi.fn<AnyCallback>();
+  machine.addEventListener("statetransition", transitionListener);
+
+  machine.dispose();
+
+  expect(cleanup).toHaveBeenCalledTimes(1);
+  expect(machine.state).toEqual({ type: "green" });
+  expect(transitionListener).not.toHaveBeenCalled();
+});
+
+test("dispose called again from a `dispose` listener or the cleanup callback does not re-dispatch or re-run cleanup", () => {
+  const cleanup = vi.fn<AnyCallback>((event) => {
+    event.target.dispose();
+  });
+  const definition = {
+    green: { [ENTER]: () => cleanup },
+    red: { next: () => ({ type: "green" as const }) },
+  } satisfies Definition<
+    { type: "red" } | { type: "green" },
+    { type: "next" },
+    unknown
+  >;
+  const machine = new StateMachine(definition, { type: "red" });
+  const listener = vi.fn<AnyCallback>(() => {
+    machine.dispose();
+  });
+  machine.addEventListener("dispose", listener);
+
+  machine.send({ type: "next" });
+  machine.dispose();
+
+  expect(listener).toHaveBeenCalledTimes(1);
+  expect(cleanup).toHaveBeenCalledTimes(1);
+});
+
+test("disposed getter is already true in `dispose` listeners and in the cleanup callback", () => {
+  const disposedList: boolean[] = [];
+  const definition: Definition<
+    { type: "red" } | { type: "green" },
+    { type: "next" }
+  > = {
+    green: {
+      [ENTER]: (event) => () => {
+        disposedList.push(event.target.disposed);
+      },
+    },
+    red: { next: () => ({ type: "green" }) },
+  };
+  const machine = new StateMachine(definition, { type: "red" });
+  machine.addEventListener("dispose", (event) => {
+    disposedList.push(event.target.disposed);
+  });
+
+  machine.send({ type: "next" });
+  machine.dispose();
+
+  expect(disposedList).toEqual([true, true]);
+});
