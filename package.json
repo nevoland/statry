@@ -63,23 +63,23 @@
     "access": "public"
   },
   "devDependencies": {
-    "@nevoland/get-global": "^2.1.0",
+    "@nevoland/get-global": "^2.1.1",
     "@preact/preset-vite": "^2.10.6",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.12",
     "@vitest/coverage-v8": "^5.1.2",
     "clsx": "^2.1.1",
-    "oxfmt": "^0.83.0",
-    "oxlint": "^1.97.0",
+    "oxfmt": "^0.84.0",
+    "oxlint": "^1.99.0",
     "preact": "^11.3.0",
-    "setup-github": "^1.6.1",
+    "setup-github": "^1.8.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
-    "vite": "^8.4.2",
-    "vite-plugin-module-list": "^3.0.0",
+    "vite": "^8.4.5",
+    "vite-plugin-module-list": "^3.0.1",
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "futurise": "^2.1.0"
+    "futurise": "^2.1.3"
   }
 }
